@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>По следам Петра I · Историко-природный путеводитель</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, Arial, sans-serif; }
+  #map { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1; }
+
+  #panel {
+    position: absolute; top: 10px; left: 10px; z-index: 1000;
+    background: rgba(255,255,255,0.97); border-radius: 14px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    max-width: 320px; max-height: calc(100% - 20px);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  #panel-header {
+    padding: 14px 16px;
+    background: linear-gradient(135deg, #1a5276 0%, #2e86c1 50%, #48c9b0 100%);
+    color: white;
+  }
+  #panel-header h1 { margin: 0; font-size: 15px; line-height: 1.3; }
+  #panel-header .subtitle { font-size: 11px; opacity: 0.9; margin-top: 5px; }
+  #panel-header .badges { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { background: rgba(255,255,255,0.25); padding: 3px 8px; border-radius: 10px; font-size: 10px; }
+
+  #toggle-panel {
+    position: absolute; top: 10px; right: 10px; z-index: 1001;
+    background: white; border: none; border-radius: 50%;
+    width: 42px; height: 42px; box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    font-size: 20px; cursor: pointer; display: none;
+  }
+
+  #panel-body { padding: 12px; overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+
+  #list { list-style: none; padding: 0; margin: 0; }
+  #list li {
+    padding: 9px 10px; margin-bottom: 6px; background: #f7f9fc;
+    border-radius: 8px; cursor: pointer; font-size: 13px;
+    transition: all 0.15s; border-left: 4px solid #1a73e8;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #list li:hover { background: #e8f0fe; transform: translateX(2px); }
+  #list li .num {
+    background: #1a73e8; color: white; width: 22px; height: 22px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: bold; flex-shrink: 0;
+  }
+  #list li.meet { border-left-color: #8e24aa; }
+  #list li.meet .num { background: #8e24aa; }
+  #list li.start { border-left-color: #2e7d32; }
+  #list li.start .num { background: #2e7d32; }
+  #list li .info { flex: 1; }
+  #list li .info .name { font-weight: 600; color: #202124; }
+  #list li .info .date { color: #5f6368; font-size: 11px; margin-top: 2px; }
+  #list li .nature-icon { font-size: 14px; }
+
+  .legend {
+    margin-top: 12px; padding: 10px; background: #f0f8ff;
+    border-radius: 8px; font-size: 11px; color: #444; border: 1px solid #b3d9ff;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; margin: 5px 0; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid white; box-shadow: 0 1px 2px rgba(0,0,0,0.3); flex-shrink: 0; }
+  .legend-line { width: 24px; height: 3px; border-radius: 2px; }
+
+  .btn {
+    width: 100%; margin-top: 10px; padding: 10px;
+    background: #1a73e8; color: white; border: none;
+    border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: #1557b0; }
+  .btn.active { background: #d93025; }
+  .btn.nature { background: #2e7d32; }
+  .btn.nature:hover { background: #1b5e20; }
+  .btn.nature.off { background: #999; }
+
+  .pin {
+    color: white; border-radius: 50%; width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold; font-size: 14px;
+    border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .pin.city { background: #1a73e8; }
+  .pin.meet { background: #8e24aa; }
+  .pin.start { background: #2e7d32; }
+  .pin.nature {
+    background: #4caf50; width: 28px; height: 28px; font-size: 15px;
+    border: 2px solid white;
+  }
+
+  .popup { max-width: 320px; font-family: -apple-system, Arial, sans-serif; }
+  .popup .hero {
+    position: relative; height: 170px;
+    border-radius: 10px; overflow: hidden; margin-bottom: 12px;
+    background: #e8eaf6;
+  }
+  .popup .hero img {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+  .popup .hero .badge-city {
+    position: absolute; top: 10px; left: 10px;
+    background: rgba(11,83,148,0.92); color: white;
+    padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600;
+  }
+  .popup .popup-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .popup .popup-num {
+    background: #1a73e8; color: white; width: 26px; height: 26px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: bold; flex-shrink: 0;
+  }
+  .popup .popup-header h3 { margin: 0; font-size: 17px; color: #202124; }
+  .popup .popup-date { color: #5f6368; font-size: 12px; margin-bottom: 12px; margin-left: 34px; }
+
+  .section {
+    margin: 10px 0; padding: 9px 11px;
+    background: #f7f9fc; border-radius: 8px; border-left: 3px solid #1a73e8;
+  }
+  .section.fun { background: #fff8e1; border-left-color: #f9a825; }
+  .section.learn { background: #e8f5e9; border-left-color: #2e7d32; }
+  .section.today { background: #fce4ec; border-left-color: #c2185b; }
+  .section.nature {
+    background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+    border-left-color: #2e7d32; padding: 10px;
+  }
+  .section.nature img {
+    width: 100%; height: 130px; object-fit: cover;
+    border-radius: 8px; margin-bottom: 8px;
+  }
+  .section-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+    font-weight: 700; color: #5f6368; margin-bottom: 5px;
+  }
+  .popup p { margin: 0; font-size: 13px; line-height: 1.45; color: #202124; }
+  .popup p + p { margin-top: 6px; }
+
+  .nature-tip {
+    display: inline-block; margin-top: 6px;
+    color: #2e7d32; font-size: 11px; font-weight: 600;
+  }
+
+  @media (max-width: 600px) {
+    #panel { max-width: calc(100% - 20px); max-height: 55%; }
+    #panel.collapsed { max-height: 68px; }
+    #panel.collapsed #panel-body { display: none; }
+    #toggle-panel { display: block; }
+    #panel-header { padding-right: 50px; }
+  }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div id="panel-header">
+    <h1>🏛 По следам Петра I</h1>
+    <div class="subtitle">Историко-природный путеводитель · 1697–1698</div>
+    <div class="badges">
+      <span class="badge">🗺 12 городов</span>
+      <span class="badge">🌿 9 природных точек</span>
+      <span class="badge">📸 20+ фото</span>
+    </div>
+  </div>
+  <div id="panel-body">
+    <ul id="list"></ul>
+    <button id="tour-btn" class="btn">▶ Пройти маршрут</button>
+    <button id="nature-btn" class="btn nature">🌿 Скрыть природу</button>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#2e7d32"></div> Старт / финиш</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#8e24aa"></div> Встречи с личностями</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#1a73e8"></div> Города и учёба</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4caf50"></div> 🌿 Природные точки</div>
+      <div class="legend-item"><div class="legend-line" style="background:#c62828"></div> Исторический маршрут</div>
+      <div class="legend-item"><div class="legend-line" style="background:#2e7d32"></div> Природная тропа</div>
+    </div>
+  </div>
+</div>
+<button id="toggle-panel">☰</button>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const FALLBACK = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='170'><rect width='300' height='170' fill='%23e8eaf6'/><text x='150' y='100' text-anchor='middle' fill='%235c6bc0' font-size='60'>🏛</text></svg>";
+const FALLBACK_NATURE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='170'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%2387ceeb'/><stop offset='1' stop-color='%234caf50'/></linearGradient></defs><rect width='300' height='170' fill='url(%23g)'/><text x='150' y='100' text-anchor='middle' fill='white' font-size='60'>🌲</text></svg>";
+
+const places = [
+{n:1, name:"Москва · старт", date:"март 1697", lat:55.7558, lng:37.6173, kind:"start",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Moscow_Kremlin.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Из Москвы выехало Великое посольство — около 250 человек. Впереди полтора года, 6 стран и путь, который изменит Россию.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Пётр ехал не как царь, а как <b>урядник Пётр Михайлов</b>. Запретил называть себя государем — хотел учиться без поклонов.</p></div>
+ <div class="section learn"><div class="section-title">👥 Кто рядом</div>
+ <p>Франц Лефорт, Фёдор Головин, Прокофий Возницын — три посла. Но реально всем руководил сам Пётр.</p></div>`,
+ nature:[{
+   name:"Серебряный бор", lat:55.7833, lng:37.4167, distance:"12 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Serebryany_Bor_Moscow.jpg",
+   desc:"Сосновый лес на берегу Москвы-реки. Пётр любил здесь бывать: место было тихое, вода чистая, а сосны давали смолу для кораблей. Сегодня — заповедная зона с песчаными пляжами и лыжными трассами."
+ },{
+   name:"Коломенское", lat:55.6667, lng:37.6667, distance:"14 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Kolomenskoye.jpg",
+   desc:"Древняя царская усадьба на высоком берегу реки. Пётр бывал здесь в детстве. Сегодня — музей-заповедник с яблоневыми садами, дубравами и видом на Москву-реку."
+ }]
+},
+{n:2, name:"Рига", date:"апрель 1697", lat:56.9489, lng:24.1060, kind:"city",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Riga_Old_Town.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр хотел осмотреть шведскую крепость — но губернатор <b>Эрик Дальберг</b> не пустил его дальше вала. Царь в ярости назвал Ригу «проклятым местом».</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Этот отказ запомнился надолго. Через два года Пётр начнёт Северную войну — и первым делом возьмёт Ригу.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Царь увидел, как устроены шведские укрепления. Эти наблюдения пригодятся при осаде крепостей.</p></div>`,
+ nature:[{
+   name:"Межапарк", lat:57.0333, lng:24.1167, distance:"8 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Mezaparks.jpg",
+   desc:"Большой лесопарк на берегу Кишозера. Здесь сосны, берёзы и вековые дубы. Пётр любил гулять по берегу — место напоминало ему подмосковные рощи. Сегодня — любимое место отдыха рижан: пляжи, лодки, велодорожки."
+ },{
+   name:"Остров Кипсала", lat:56.9556, lng:24.0833, distance:"2 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Ķīpsala.jpg",
+   desc:"Зелёный остров на Даугаве, соединённый с городом мостом. Здесь тихие набережные, старые деревянные дома и вид на рижский порт. Идеально для прогулки после осмотра Старого города."
+ }]
+},
+{n:3, name:"Митава · Елгава", date:"апрель 1697", lat:56.6511, lng:23.7214, kind:"meet",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Jelgava_Palace.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Первая европейская столица на пути — крошечное Курляндское герцогство. Герцог <b>Фридрих Казимир</b> не отходил от царя ни на шаг.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Герцог водил Петра по дворцу, показывал часы и кареты. А Пётр больше всего интересовался пушками в арсенале.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Первое близкое знакомство с европейским двором и бытом маленького германского государства.</p></div>`,
+ nature:[{
+   name:"Дворцовый парк", lat:56.6500, lng:23.7300, distance:"1 км от дворца",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Jelgava_Palace_Park.jpg",
+   desc:"Старинный ландшафтный парк вокруг Елгавского дворца: каналы, мостики, вековые липы и дубы. Пётр гулял здесь с герцогом — обсуждали политику и охоту. Сегодня — тихое место для прогулок у воды."
+ },{
+   name:"Остров Паста", lat:56.6450, lng:23.7200, distance:"2 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Pasta_Island.jpg",
+   desc:"Зелёный остров на реке Лиелупе. Луга, ивы над водой, птицы. Место, где можно отдохнуть от городской суеты и представить, как выглядели эти берега 300 лет назад."
+ }]
+},
+{n:4, name:"Кёнигсберг", date:"май 1697", lat:54.7104, lng:20.4522, kind:"meet",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Königsberg_Cathedral.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр подписал первый настоящий договор — с курфюрстом Бранденбургским <b>Фридрихом III</b>. Россия и Пруссия стали друзьями.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Пётр попросил научить его стрелять из пушек. Ему выдали <b>аттестат артиллериста</b> — с оценкой «очень искусен».</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Торговый договор: русские товары пошли через Пруссию в Европу. Пруссия получила путь в Персию и Китай.</p></div>`,
+ nature:[{
+   name:"Куршская коса", lat:55.1667, lng:20.8500, distance:"50 км от города (день пути)",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Curonian_Spit.jpg",
+   desc:"Узкая песчаная коса между Балтийским морем и Куршским заливом. Уникальные дюны, сосновые леса и белые пляжи. Пётр знал об этих местах — моряки рассказывали ему о «танцующем лесе» и песчаных бурях. Сегодня — объект ЮНЕСКО."
+ },{
+   name:"Балтийское море · Зеленоградск", lat:54.9600, lng:20.4750, distance:"30 км от города",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Baltic_Sea_Beach.jpg",
+   desc:"Балтийское побережье с широкими песчаными пляжами и сосновыми дюнами. Пётр впервые увидел Балтику именно здесь — и понял, что России нужен выход к этому морю. Прогулка по пляжу — прямая связь с историей."
+ }]
+},
+{n:5, name:"Заандам", date:"август 1697", lat:52.4389, lng:4.8290, kind:"city",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Czaar_Peterhuisje.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр поселился в крошечном деревянном домике и устроился на верфь простым плотником. Работал топором, таскал брёвна, ел с мастерами.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Местные мальчишки бросали в него камни — не узнавали царя. Пришлось переехать в Амстердам, где было больше порядка.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Первые практические навыки европейского кораблестроения. Идея создать в России «плотницкую школу».</p></div>`,
+ nature:[{
+   name:"Польдеры Зана", lat:52.4500, lng:4.8300, distance:"3 км от города",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Zaanse_Schans.jpg",
+   desc:"Рукотворные поля ниже уровня моря, каналы и мельницы. Именно здесь Пётр увидел, как голландцы «отвоёвывают землю у моря». Эти пейзажи с ветряными мельницами и каналами — визитная карточка Голландии. Рядом — знаменитая Заансе Сханс."
+ }]
+},
+{n:6, name:"Амстердам", date:"август 1697 — январь 1698", lat:52.3676, lng:4.9041, kind:"city",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Het_Scheepvaartmuseum.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр поступил на верфь Ост-Индской компании к мастеру <b>Герриту Клаасу Поолю</b>. Построил фрегат «Святые апостолы Пётр и Павел» своими руками.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>В конце учёбы ему выдали <b>аттестат корабельного плотника</b>: «Пётр Михайлов поступал как доброму и искусному плотнику надлежит». Царь хранил его как награду.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Полный цикл строительства корабля. Бургомистр <b>Николаас Витсен</b> помог нанять мастеров и закупить инструменты.</p></div>`,
+ nature:[{
+   name:"Вонделпарк", lat:52.3583, lng:4.8689, distance:"3 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Vondelpark.jpg",
+   desc:"Главный парк Амстердама: пруды, ивы, луга, велодорожки. Пётр гулял здесь между работой на верфи — отдыхал от шума и толпы. Сегодня — любимое место амстердамцев: пикники, музыка, лодки."
+ },{
+   name:"Река Амстел", lat:52.3600, lng:4.9000, distance:"1 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/River_Amstel.jpg",
+   desc:"Река, давшая имя городу. Набережные, лодки, старые мосты. Пётр часто ходил по берегу — смотрел на корабли и думал о будущем российском флоте. Прогулка на лодке по Амстелу — лучший способ увидеть город с воды."
+ }]
+},
+{n:7, name:"Утрехт", date:"1697", lat:52.0907, lng:5.1214, kind:"meet",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Dom_van_Utrecht.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Встреча с <b>Вильгельмом III Оранским</b> — королём Англии и штатгальтером Нидерландов. Разговор о флоте, войне с Францией и будущем союзе.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Здесь художник <b>Готфрид Кнеллер</b> написал знаменитый портрет Петра — тот самый, из учебников. Царь позировал в доспехах, хотя терпеть их не мог.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Вильгельм подарил Петру яхту и пригласил в Англию. Это приглашение изменило маршрут — Пётр попал в Дептфорд.</p></div>`,
+ nature:[{
+   name:"Парк Ритвельд", lat:52.0900, lng:5.1300, distance:"2 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Rietveld_Park.jpg",
+   desc:"Зелёный парк с прудами, лужайками и старыми деревьями. Тихие аллеи, где можно отдохнуть после прогулки по городу. Пётр любил такие места — здесь он мог спокойно подумать о делах."
+ },{
+   name:"Канал Сингел", lat:52.0920, lng:5.1180, distance:"центр города",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Singel_Utrecht.jpg",
+   desc:"Кольцо каналов вокруг старого города с набережными и причалами. Пётр гулял по этим берегам и смотрел, как устроена жизнь европейского города. Прогулка на лодке — лучший способ увидеть Утрехт с воды."
+ }]
+},
+{n:8, name:"Дептфорд · Лондон", date:"январь — апрель 1698", lat:51.4826, lng:-0.0197, kind:"city",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Peter_the_Great_Deptford.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр жил в доме <b>сэра Джона Эвелина</b> (Сэйес-Корт) и работал на королевских верфях. Изучал чертежи, ездил в Гринвич.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Пётр и его свита так разнесли сад Эвелина (сломали изгороди, вытоптали газоны), что хозяин подал в суд. Ему выплатили 350 фунтов — огромные деньги.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Умение читать чертежи и понимать корабельную архитектуру. Идеи для Навигацкой школы.</p></div>`,
+ nature:[{
+   name:"Гринвич-парк", lat:51.4769, lng:-0.0005, distance:"4 км от Дептфорда",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Greenwich_Park.jpg",
+   desc:"Огромный королевский парк на холме с видом на Лондон и Темзу. Пётр гулял здесь каждый день. Здесь же — знаменитая шелковица, посаженная царём; ей больше 300 лет. Олени, старые дубы, простор — идеальное место для прогулки."
+ },{
+   name:"Река Темза", lat:51.4800, lng:0.0000, distance:"1 км от Дептфорда",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/River_Thames_Deptford.jpg",
+   desc:"Главная река Англии, на которой стоит Лондон. Пётр часто смотрел на неё с берега — здесь швартовались корабли со всего мира. Прогулка на лодке по Темзе — прямой путь по следам царя."
+ }]
+},
+{n:9, name:"Гринвич", date:"1698", lat:51.4769, lng:-0.0005, kind:"city",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Royal_Observatory_Greenwich.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр посетил Королевскую обсерваторию и Морской госпиталь. Смотрел в телескоп, изучал карты звёздного неба, расспрашивал астрономов.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Царь потребовал показать ему «нулевой меридиан». Ему объяснили, как моряки определяют место в океане.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Идея Навигацкой школы в Москве (открыта в 1701) и первого музея — <b>Кунсткамеры</b>. Пётр заказал в Англии приборы и глобусы.</p></div>
+ <div class="section nature"><div class="section-title">🌿 Природа</div>
+ <p>Гринвич-парк — это и есть главная природная точка района. 74 гектара лугов, старых дубов, оленей и цветников. С холма открывается панорама Лондона. Шелковица Петра растёт здесь до сих пор.</p></div>`
+},
+{n:10, name:"Вена", date:"июнь — июль 1698", lat:48.2082, lng:16.3738, kind:"meet",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Hofburg_Vienna.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Переговоры с императором <b>Леопольдом I</b>. Пётр просил сохранить союз против Турции — но Австрия уже готовилась к другой войне.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Первую встречу провели в загородном дворце <b>Villa Favorita</b> — без свидетелей. А через несколько дней пришла новость: в Москве бунтуют стрельцы. Пётр срочно выехал домой.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Главный вывод: союз против Турции распался. Надо поворачивать на север — к Балтике и Швеции. Так родилась идея Северной войны.</p></div>`,
+ nature:[{
+   name:"Венский лес", lat:48.2000, lng:16.2500, distance:"15 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Wienerwald.jpg",
+   desc:"Огромный лесной массив вокруг Вены — буковые и дубовые рощи, холмы, виноградники. Пётр выезжал сюда отдохнуть от переговоров. Сегодня — любимое место венцев: здесь гуляют, катаются на велосипедах, пьют молодое вино в деревушках."
+ },{
+   name:"Дунайский остров", lat:48.2333, lng:16.4167, distance:"6 км от центра",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Danube_Island.jpg",
+   desc:"Остров на Дунае, между двумя рукавами реки. Пляжи, луга, велодорожки и вид на город. Здесь можно представить, как выглядела великая река 300 лет назад — когда по ней ходили парусники."
+ }]
+},
+{n:11, name:"Рава-Русская", date:"август 1698", lat:50.2333, lng:23.6167, kind:"meet",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/August_II_of_Poland.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>На обратном пути Пётр тайно встретился с <b>Августом II Сильным</b> — королём Речи Посполитой. Встреча прошла ночью, без свидетелей.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Август был знаменит невероятной силой: мог разорвать подкову руками. Говорят, они с Петром сразу нашли общий язык — оба любили плотничать и выпить.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Здесь был <b>заложен Северный союз</b> против Швеции. Через два года Пётр, Август и датский король начнут Северную войну.</p></div>`,
+ nature:[{
+   name:"Расточье", lat:50.2300, lng:23.6300, distance:"5 км от города",
+   img:"https://commons.wikimedia.org/wiki/Special:FilePath/Roztocze.jpg",
+   desc:"Живописные холмы на западе Украины и востоке Польши — лесистые гряды, овраги, родники. Пётр проезжал здесь по пути домой. Сегодня — тихий край с сельскими пейзажами и старыми деревянными церквями."
+ }]
+},
+{n:12, name:"Москва · возвращение", date:"25 августа 1698", lat:55.7558, lng:37.6173, kind:"start",
+ img:"https://commons.wikimedia.org/wiki/Special:FilePath/Peter_der-Grosse_1838.jpg",
+ popup:`
+ <div class="section"><div class="section-title">📜 Что произошло</div>
+ <p>Пётр вернулся в Москву — злой, потому что пришлось прервать поездку из-за стрелецкого бунта. Уже на следующий день начались реформы.</p></div>
+ <div class="section fun"><div class="section-title">✨ Интересный факт</div>
+ <p>Он привёз с собой <b>около 700–800 иностранных специалистов</b>: корабельщиков, офицеров, врачей, инженеров. Целый «европейский десант» высадился в Москве.</p></div>
+ <div class="section learn"><div class="section-title">🎯 Что дало России</div>
+ <p>Флот, новую армию, Навигацкую школу, Кунсткамеру, новую столицу, европейский быт. Реформы Петра выросли именно из этой поездки.</p></div>`
+}
+];
+
+const map = L.map('map').setView([52.5, 15], 4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+const cityMarkers = [];
+const natureMarkers = [];
+const natureLines = [];
+
+function makeCityIcon(p) {
+  const cls = 'pin ' + (p.kind === 'start' ? 'start' : (p.kind === 'meet' ? 'meet' : 'city'));
+  return L.divIcon({className:'', html:`<div class="${cls}">${p.n}</div>`,
+    iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-16]});
+}
+function makeNatureIcon() {
+  return L.divIcon({className:'', html:`<div class="pin nature">🌿</div>`,
+    iconSize:[28,28], iconAnchor:[14,14], popupAnchor:[0,-15]});
+}
+
+places.forEach(p => {
+  const m = L.marker([p.lat, p.lng], {icon: makeCityIcon(p)}).addTo(map);
+  let natureHtml = '';
+  if (p.nature && p.nature.length) {
+    natureHtml = p.nature.map(n => `
+      <div class="section nature">
+        <div class="section-title">🌿 ${n.name} · ${n.distance}</div>
+        <img src="${n.img}" onerror="this.onerror=null;this.src='${FALLBACK_NATURE}'">
+        <p>${n.desc}</p>
+        <p class="nature-tip">👆 Найдите зелёную метку на карте</p>
+      </div>`).join('');
+  }
+  const popupHtml = `
+    <div class="popup">
+      <div class="hero">
+        <img src="${p.img}" onerror="this.onerror=null;this.src='${FALLBACK}'">
+        <div class="badge-city">${p.date}</div>
+      </div>
+      <div class="popup-header">
+        <div class="popup-num">${p.n}</div>
+        <h3>${p.name}</h3>
+      </div>
+      ${p.popup}
+      ${natureHtml}
+    </div>`;
+  m.bindPopup(popupHtml, {maxWidth: 320});
+  cityMarkers.push(m);
+
+  if (p.nature) {
+    p.nature.forEach(n => {
+      const nm = L.marker([n.lat, n.lng], {icon: makeNatureIcon()}).addTo(map);
+      const nPopup = `
+        <div class="popup">
+          <div class="hero">
+            <img src="${n.img}" onerror="this.onerror=null;this.src='${FALLBACK_NATURE}'">
+            <div class="badge-city" style="background:rgba(46,125,50,0.92)">🌿 Природа рядом с ${p.name}</div>
+          </div>
+          <div class="popup-header">
+            <div class="popup-num" style="background:#4caf50">🌿</div>
+            <h3>${n.name}</h3>
+          </div>
+          <div class="popup-date">${n.distance} от ${p.name}</div>
+          <div class="section nature">
+            <p>${n.desc}</p>
+          </div>
+        </div>`;
+      nm.bindPopup(nPopup, {maxWidth: 320});
+      natureMarkers.push(nm);
+
+      const line = L.polyline([[p.lat, p.lng], [n.lat, n.lng]],
+        {color:'#2e7d32', weight:2, dashArray:'4 6', opacity:0.7}).addTo(map);
+      natureLines.push(line);
+    });
+  }
+});
+
+const route = [
+  [55.7558,37.6173],[56.9489,24.1060],[56.6511,23.7214],[54.7104,20.4522],
+  [52.4389,4.8290],[52.3676,4.9041],[52.0907,5.1214],[51.4826,-0.0197],
+  [51.4769,-0.0005],[51.4826,-0.0197],[52.0907,5.1214],[52.3676,4.9041],
+  [48.2082,16.3738],[50.2333,23.6167],[55.7558,37.6173]
+];
+L.polyline(route, {color: '#c62828', weight: 3, dashArray: '10 6', opacity: 0.85}).addTo(map);
+
+const list = document.getElementById('list');
+places.forEach((p, i) => {
+  const li = document.createElement('li');
+  li.className = p.kind;
+  const hasNature = p.nature && p.nature.length;
+  li.innerHTML = `<div class="num">${p.n}</div>
+                  <div class="info">
+                    <div class="name">${p.name}</div>
+                    <div class="date">${p.date}</div>
+                  </div>
+                  ${hasNature ? '<div class="nature-icon">🌿</div>' : ''}`;
+  li.onclick = () => {
+    map.setView([p.lat, p.lng], 9, {animate: true});
+    cityMarkers[i].openPopup();
+  };
+  list.appendChild(li);
+});
+
+map.fitBounds([[48, -1], [57.5, 38]]);
+
+// Tour
+let tourRunning = false;
+const tourBtn = document.getElementById('tour-btn');
+tourBtn.onclick = function() {
+  if (tourRunning) {
+    tourRunning = false;
+    this.textContent = '▶ Пройти маршрут';
+    this.classList.remove('active');
+    return;
+  }
+  tourRunning = true;
+  this.textContent = '⏹ Остановить';
+  this.classList.add('active');
+  let i = 0;
+  const step = () => {
+    if (!tourRunning || i >= places.length) {
+      tourRunning = false;
+      tourBtn.textContent = '▶ Пройти маршрут';
+      tourBtn.classList.remove('active');
+      return;
+    }
+    const p = places[i];
+    map.flyTo([p.lat, p.lng], 9, {duration: 1.6});
+    setTimeout(() => { cityMarkers[i].openPopup(); }, 1700);
+    i++;
+    setTimeout(step, 4500);
+  };
+  step();
+};
+
+// Nature toggle
+let natureVisible = true;
+const natureBtn = document.getElementById('nature-btn');
+natureBtn.onclick = function() {
+  natureVisible = !natureVisible;
+  natureMarkers.forEach(m => natureVisible ? m.addTo(map) : map.removeLayer(m));
+  natureLines.forEach(l => natureVisible ? l.addTo(map) : map.removeLayer(l));
+  this.textContent = natureVisible ? '🌿 Скрыть природу' : '🌿 Показать природу';
+  this.classList.toggle('off', !natureVisible);
+};
+
+// Panel toggle mobile
+const panel = document.getElementById('panel');
+document.getElementById('toggle-panel').onclick = () => panel.classList.toggle('collapsed');
+</script>
+</body>
+</html>
